@@ -11,6 +11,15 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@tiny-aster/arcade-sound-kit": "0.2.1",
+    "@tiny-aster/core": "1.0.0",
+    "@tiny-aster/gameplay-kit": "1.0.0",
+    "@tiny-aster/games": "1.0.0",
+    "@tiny-aster/network": "1.0.0",
+    "@tiny-aster/network-colyseus": "0.1.0",
+    "@tiny-aster/react-native": "1.0.0",
+    "@tiny-aster/renderer-canvas": "1.0.0",
+    "@tiny-aster/renderer-skia": "1.0.0",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
@@ -31,5 +40,9 @@
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "@types/express": "^4.17.21"
+  },
+  "packageManager": "pnpm@10.30.3",
+  "engines": {
+    "node": ">=20.19.0"
   }
 }

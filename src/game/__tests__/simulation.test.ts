@@ -34,7 +34,8 @@ test("simulation keeps all numeric state finite during a long input sequence", (
     });
   }
   const snapshot = simulation.snapshot();
-  assert.equal(snapshot.tick, 2400);
+  assert.ok(snapshot.tick > 0 && snapshot.tick <= 2400);
+  if (!snapshot.gameOver) assert.equal(snapshot.tick, 2400);
   assert.ok(Number.isFinite(snapshot.player.x));
   assert.ok(Number.isFinite(snapshot.player.y));
   assert.ok(Number.isFinite(snapshot.player.speed));

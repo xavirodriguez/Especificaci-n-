@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, ArrowRight, BookOpen, Car, ChevronDown, Cpu, Crosshair,
-  Gauge, HeartPulse, Pause, Play, RotateCcw, Search, Shield, Volume2,
+  Activity, ArrowRight, Car, ChevronDown, Cpu, Crosshair,
+  HeartPulse, Pause, Play, RotateCcw, Search, Shield, Volume2,
   VolumeX, Wrench, Zap,
 } from "lucide-react";
 import {
@@ -51,12 +51,21 @@ function formatTime(seconds: number): string {
   return String(Math.floor(total / 60)).padStart(2, "0") + ":" + String(total % 60).padStart(2, "0");
 }
 
+function loadBestScore(): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    const stored = Number(window.localStorage.getItem("fracture.best-score.v1") ?? 0);
+    return Number.isFinite(stored) && stored > 0 ? Math.floor(stored) : 0;
+  } catch { return 0; }
+}
+
 function App() {
   const [preferences, setPreferences] = useState<Preferences>(loadPreferences);
   const [view, setView] = useState<View>("play");
   const [gamePhase, setGamePhase] = useState<GamePhase>("title");
   const [muted, setMuted] = useState<boolean>(() => loadPreferences().muted);
   const [snapshot, setSnapshot] = useState<GameSnapshot>(() => new FractureSimulation(DEFAULT_SEED).snapshot());
+  const [bestScore, setBestScore] = useState<number>(loadBestScore);
   const [runId, setRunId] = useState(0);
   const [contractFilter, setContractFilter] = useState<ContractFilter>("all");
   const [contractSearch, setContractSearch] = useState("");
@@ -66,7 +75,9 @@ function App() {
   const inputRef = useRef<InputFrame>({ ...EMPTY_INPUT, aimX: 900, aimY: 600 });
   const audioRef = useRef<ProceduralAudio>(new ProceduralAudio());
   const phaseRef = useRef<GamePhase>(gamePhase);
+  const snapshotRef = useRef<GameSnapshot>(snapshot);
   phaseRef.current = gamePhase;
+  snapshotRef.current = snapshot;
 
   const selectedChassis = CHASSIS.find((item) => item.id === preferences.chassis) ?? CHASSIS[0];
   const selectedWeapon = WEAPONS.find((item) => item.id === preferences.weapon) ?? WEAPONS[0];
@@ -74,6 +85,12 @@ function App() {
   useEffect(() => {
     try { window.localStorage.setItem("fracture.preferences.v1", JSON.stringify(preferences)); } catch { /* Storage can be disabled. */ }
   }, [preferences]);
+
+  useEffect(() => {
+    if (gamePhase !== "game-over" || snapshot.score <= bestScore) return;
+    setBestScore(snapshot.score);
+    try { window.localStorage.setItem("fracture.best-score.v1", String(snapshot.score)); } catch { /* Storage can be disabled. */ }
+  }, [gamePhase, snapshot.score, bestScore]);
 
   useEffect(() => { audioRef.current.setMuted(muted); }, [muted]);
 
@@ -95,13 +112,14 @@ function App() {
     };
 
     if (gamePhase !== "playing") {
-      draw(snapshot);
+      draw(snapshotRef.current);
       return;
     }
 
     let animationFrame = 0;
     let previousTime = 0;
     let accumulator = 0;
+    let lastChainExplosions = snapshotRef.current.chainExplosions;
     const simulation = simulationRef.current;
 
     const frame = (timestamp: number): void => {
@@ -118,6 +136,10 @@ function App() {
       }
 
       const current = simulation.snapshot();
+      if (current.chainExplosions > lastChainExplosions) {
+        audioRef.current.playExplosion();
+        lastChainExplosions = current.chainExplosions;
+      }
       if (advanced && (current.tick % 6 === 0 || current.gameOver)) setSnapshot(current);
       const maxSpeed = CHASSIS.find((item) => item.id === current.player.chassis)?.maxSpeed ?? 480;
       audioRef.current.setEngineIntensity(current.player.speed / maxSpeed, current.player.isDrifting);
@@ -133,15 +155,20 @@ function App() {
 
     animationFrame = window.requestAnimationFrame(frame);
     return () => window.cancelAnimationFrame(animationFrame);
-  }, [gamePhase, runId, view, snapshot]);
+  }, [gamePhase, runId, view]);
 
   useEffect(() => {
-    const clearInput = (): void => { inputRef.current = { ...EMPTY_INPUT, aimX: snapshot.player.x, aimY: snapshot.player.y }; };
+    const clearInput = (): void => { inputRef.current = { ...EMPTY_INPUT, aimX: snapshotRef.current.player.x, aimY: snapshotRef.current.player.y }; };
     const onKeyDown = (event: KeyboardEvent): void => {
       const code = event.code;
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) event.preventDefault();
-      if (code === "KeyM" && !event.repeat) { setMuted((value) => !value); return; }
+      if (code === "KeyM" && !event.repeat) {
+        setMuted((value) => !value);
+        setPreferences((current) => ({ ...current, muted: !current.muted }));
+        return;
+      }
       if ((code === "KeyP" || code === "Escape") && !event.repeat) {
+        if (phaseRef.current === "playing") clearInput();
         setGamePhase((phase) => phase === "playing" ? "paused" : phase === "paused" ? "playing" : phase);
         return;
       }
@@ -180,7 +207,7 @@ function App() {
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [snapshot.player.x, snapshot.player.y]);
+  }, []);
 
   useEffect(() => () => audioRef.current.destroy(), []);
 
@@ -212,7 +239,7 @@ function App() {
     setView(nextView);
   };
 
-  const updateAim = (event: React.PointerEvent<HTMLCanvasElement>): void => {
+  const updateAim = (event: PointerEvent<HTMLCanvasElement>): void => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
@@ -240,7 +267,10 @@ function App() {
     });
   }, [contractFilter, contractSearch]);
 
-  const toggleMute = (): void => setMuted((value) => !value);
+  const toggleMute = (): void => {
+    setMuted((value) => !value);
+    setPreferences((current) => ({ ...current, muted: !current.muted }));
+  };
 
   return (
     <div className="app-shell">
@@ -311,6 +341,7 @@ function App() {
                     <div className="overlay-content">
                       <span className="eyebrow-line danger-text">INTEGRIDAD CRÍTICA / FIN DE EXPEDICIÓN</span><h2>Vehículo perdido</h2>
                       <p>Oleada {snapshot.wave} · {snapshot.enemiesDestroyed} enemigos neutralizados · {snapshot.chainExplosions} detonaciones.</p>
+                      <div className="overlay-score"><strong>{Math.max(bestScore, snapshot.score).toLocaleString("es-ES")}</strong><span>RÉCORD LOCAL</span></div>
                       <div className="overlay-score"><strong>{snapshot.score.toLocaleString("es-ES")}</strong><span>PUNTUACIÓN FINAL</span></div>
                       <div className="overlay-actions">
                         <button className="button button-primary" onClick={() => void beginExpedition()}><RotateCcw size={16} /> Reintentar</button>
@@ -353,6 +384,7 @@ function App() {
                 <div className="mission-row"><span>Enemigos desmantelados</span><strong>{snapshot.enemiesDestroyed}</strong></div>
                 <div className="mission-row"><span>Detonaciones en cadena</span><strong>{snapshot.chainExplosions}</strong></div>
                 <div className="mission-row"><span>Puntuación</span><strong>{snapshot.score.toLocaleString("es-ES")}</strong></div>
+                <div className="mission-row"><span>Récord local</span><strong>{Math.max(bestScore, snapshot.score).toLocaleString("es-ES")}</strong></div>
               </div>
               <div className="telemetry-card vehicle-card">
                 <span className="eyebrow-line">CONFIGURACIÓN ACTIVA</span>

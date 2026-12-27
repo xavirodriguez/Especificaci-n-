@@ -4,6 +4,13 @@ export const FIXED_DELTA = 1 / 60;
 export const VIEW_WIDTH = 1040;
 export const VIEW_HEIGHT = 680;
 
+const COLLISION_OBSTACLES = [
+  { x: 210, y: 180, width: 150, height: 42 }, { x: 620, y: 170, width: 70, height: 160 },
+  { x: 1040, y: 180, width: 210, height: 44 }, { x: 1460, y: 260, width: 90, height: 180 },
+  { x: 250, y: 850, width: 190, height: 52 }, { x: 760, y: 900, width: 72, height: 160 },
+  { x: 1120, y: 760, width: 190, height: 50 }, { x: 1450, y: 920, width: 130, height: 44 },
+] as const;
+
 export type ChassisId = "interceptor" | "siege" | "harpoon";
 export type WeaponId = "rotary" | "arc" | "mortar";
 export type EnemyKind = "drone" | "turret" | "rammer" | "gunner";
@@ -199,6 +206,7 @@ export class FractureSimulation {
     if (input.fire && player.fireCooldown <= 0) this.firePlayerWeapon();
 
     player.x += player.vx * dt; player.y += player.vy * dt;
+    this.resolveObstacleContacts();
     const edge = 36;
     if (player.x < edge || player.x > WORLD_WIDTH - edge) {
       player.x = clamp(player.x, edge, WORLD_WIDTH - edge); player.vx *= -0.42; this.damagePlayer(4);
@@ -326,6 +334,40 @@ export class FractureSimulation {
     if (distanceSquared(this.player.x, this.player.y, barrel.x, barrel.y) < 104 ** 2) this.damagePlayer(18);
     this.scrapPickups.push({ x: barrel.x + 18, y: barrel.y - 12, value: 12 });
     this.scrapPickups.push({ x: barrel.x - 20, y: barrel.y + 16, value: 12 });
+  }
+
+  private resolveObstacleContacts(): void {
+    const player = this.player;
+    const radius = 23;
+    for (const obstacle of COLLISION_OBSTACLES) {
+      const closestX = clamp(player.x, obstacle.x, obstacle.x + obstacle.width);
+      const closestY = clamp(player.y, obstacle.y, obstacle.y + obstacle.height);
+      let dx = player.x - closestX;
+      let dy = player.y - closestY;
+      let distance = Math.hypot(dx, dy);
+      if (distance >= radius) continue;
+
+      if (distance < 0.0001) {
+        const edges = [
+          { distance: player.x - obstacle.x, nx: -1, ny: 0, x: obstacle.x - radius, y: player.y },
+          { distance: obstacle.x + obstacle.width - player.x, nx: 1, ny: 0, x: obstacle.x + obstacle.width + radius, y: player.y },
+          { distance: player.y - obstacle.y, nx: 0, ny: -1, x: player.x, y: obstacle.y - radius },
+          { distance: obstacle.y + obstacle.height - player.y, nx: 0, ny: 1, x: player.x, y: obstacle.y + obstacle.height + radius },
+        ];
+        edges.sort((left, right) => left.distance - right.distance);
+        const edge = edges[0];
+        player.x = edge.x; player.y = edge.y; dx = edge.nx; dy = edge.ny;
+      } else {
+        dx /= distance; dy /= distance;
+        player.x = closestX + dx * radius; player.y = closestY + dy * radius;
+      }
+      const normalVelocity = player.vx * dx + player.vy * dy;
+      if (normalVelocity < 0) {
+        player.vx -= normalVelocity * 1.35 * dx;
+        player.vy -= normalVelocity * 1.35 * dy;
+      }
+      this.damagePlayer(2);
+    }
   }
 
   private resolveVehicleContacts(): void {

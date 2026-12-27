@@ -2,5 +2,5 @@
 # registry that hosts the unpublished @tiny-aster/* packages.
 # Never commit credentials or tokens.
 @tiny-aster:registry=https://registry.example.com
-//registry.example.com/:_authToken=\${NPM_TOKEN}
+//registry.example.com/:_authToken=${NPM_TOKEN}
 always-auth=true

@@ -120,6 +120,7 @@ function App() {
     let previousTime = 0;
     let accumulator = 0;
     let lastChainExplosions = snapshotRef.current.chainExplosions;
+    let lastShotTick = -1000;
     const simulation = simulationRef.current;
 
     const frame = (timestamp: number): void => {
@@ -143,6 +144,11 @@ function App() {
       if (advanced && (current.tick % 6 === 0 || current.gameOver)) setSnapshot(current);
       const maxSpeed = CHASSIS.find((item) => item.id === current.player.chassis)?.maxSpeed ?? 480;
       audioRef.current.setEngineIntensity(current.player.speed / maxSpeed, current.player.isDrifting);
+      const fireInterval = Math.ceil((WEAPONS.find((item) => item.id === current.player.weapon)?.cooldown ?? 0.13) * 60);
+      if (inputRef.current.fire && current.tick - lastShotTick >= fireInterval) {
+        audioRef.current.playShot(current.player.weapon);
+        lastShotTick = current.tick;
+      }
       draw(current);
 
       if (current.gameOver) {
@@ -252,7 +258,7 @@ function App() {
     updateAim(event);
     inputRef.current = { ...inputRef.current, fire: true };
     event.currentTarget.setPointerCapture(event.pointerId);
-    void audioRef.current.unlock().then(() => audioRef.current.playShot(preferences.weapon));
+    void audioRef.current.unlock();
   };
   const onCanvasPointerUp = (): void => { inputRef.current = { ...inputRef.current, fire: false }; };
 
@@ -288,8 +294,8 @@ function App() {
         </nav>
         <div className="topbar-actions">
           <span className="build-label">PROTOTIPO 0.1</span>
-          <button className="button button-primary top-action" onClick={() => gamePhase === "playing" ? togglePause() : void beginExpedition()}>
-            {gamePhase === "playing" ? <><Pause size={15} /> Pausar</> : <><Play size={15} /> Iniciar expedición</>}
+          <button className="button button-primary top-action" onClick={() => gamePhase === "playing" || gamePhase === "paused" ? togglePause() : void beginExpedition()}>
+            {gamePhase === "playing" ? <><Pause size={15} /> Pausar</> : gamePhase === "paused" ? <><Play size={15} /> Reanudar</> : <><Play size={15} /> Iniciar expedición</>}
           </button>
         </div>
       </header>

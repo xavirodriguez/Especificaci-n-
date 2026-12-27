@@ -247,7 +247,7 @@ function App() {
     inputRef.current = { ...inputRef.current, aimX: point.x, aimY: point.y };
   };
 
-  const onCanvasPointerDown = (event: React.PointerEvent<HTMLCanvasElement>): void => {
+  const onCanvasPointerDown = (event: PointerEvent<HTMLCanvasElement>): void => {
     if (gamePhase !== "playing" || event.button !== 0) return;
     updateAim(event);
     inputRef.current = { ...inputRef.current, fire: true };
